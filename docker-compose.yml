@@ -1,0 +1,6 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT_OUT}:${REDIS_PORT_IN}"
+    restart: unless-stopped
