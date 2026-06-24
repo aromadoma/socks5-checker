@@ -9,13 +9,7 @@ import requests
 from requests.exceptions import Timeout, ConnectionError, HTTPError
 from bs4 import BeautifulSoup
 
-URL = "https://spys.one/en/socks-proxy-list/"
-TIMEOUT = 5
-MAX_RETRIES = 3
-
-# REDIS_URL = "redis://localhost:6379/0"
-REDIS_URL = None
-REDIS_MAX_RETRIES = 3
+from env import URL, TIMEOUT, MAX_RETRIES, REDIS_MAX_RETRIES, REDIS_URL
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
