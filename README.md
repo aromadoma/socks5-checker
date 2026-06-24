@@ -30,6 +30,12 @@ docker-compose up -d
 python main.py
 ```
 
+## Тесты
+
+```bash
+pytest tests/ -v
+```
+
 ## Переменные окружения
 
 Настраиваются в файле `.env`:
