@@ -31,7 +31,6 @@ class FormFields(StrEnum):
 
 
 def retrieve_csrf_token(response):
-
     soup = BeautifulSoup(response.text, "lxml")
     csrf_token_input = soup.find("input", {"name": FormFields.CSRF_TOKEN})
     if csrf_token_input is None:
@@ -141,37 +140,38 @@ def parse_proxies(html: str) -> list[tuple[str, int]]:
     return proxies
 
 
-async def _check_proxy(host: str, port: int) -> tuple[str, int, bool]:
+async def _check_proxy(host: str, port: int) -> tuple[str, int, bool, datetime]:
+    checked_at = datetime.now(timezone.utc)
     loop = asyncio.get_running_loop()
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.setblocking(False)
         try:
             await asyncio.wait_for(loop.sock_connect(sock, (host, port)), timeout=TIMEOUT)
-            return host, port, True
+            return host, port, True, checked_at
         except Exception:
-            return host, port, False
+            return host, port, False, checked_at
 
 
-async def _run_checks(proxies: list[tuple[str, int]]) -> list[tuple[str, int]]:
+async def _run_checks(proxies: list[tuple[str, int]]) -> list[tuple[str, int, datetime]]:
     tasks = [_check_proxy(host, port) for host, port in proxies]
     results = await asyncio.gather(*tasks)
-    return [(host, port) for host, port, is_alive in results if is_alive]
+    return [(host, port, checked_at) for host, port, is_alive, checked_at in results if is_alive]
 
 
-def check_all_proxies(proxies: list[tuple[str, int]]) -> list[tuple[str, int]]:
+def check_all_proxies(proxies: list[tuple[str, int]]) -> list[tuple[str, int, datetime]]:
     return asyncio.run(_run_checks(proxies))
 
 
-def save_to_redis(live_proxies: list[tuple[str, int]], redis_url: str = REDIS_URL) -> None:
+def save_to_redis(live_proxies: list[tuple[str, int, datetime]], redis_url: str = REDIS_URL) -> None:
     if redis_url is None:
         print("      Redis is not set")
         print(f"      Live proxies: {live_proxies}")
         return
 
-    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     r = redis.from_url(redis_url)
     with r.pipeline() as pipe:
-        for host, port in live_proxies:
+        for host, port, checked_at in live_proxies:
+            timestamp = checked_at.strftime("%Y-%m-%dT%H:%M:%SZ")
             pipe.set(f"{host}:{port}", timestamp)
         pipe.execute()
 
@@ -213,6 +213,7 @@ def main() -> None:
             print(f"      Redis timeout (attempt {attempt}/{REDIS_MAX_RETRIES})")
     else:
         print("      Could not save to Redis after all retries.")
+        print(f"\nLive proxies: {live_proxies}")
         return
 
     print("      Done.")

@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -129,8 +130,9 @@ async def test_check_proxy_reachable():
          patch("main.asyncio.get_running_loop", return_value=MagicMock()), \
          patch("main.asyncio.wait_for", new_callable=AsyncMock) as mock_wait_for:
         mock_wait_for.return_value = None
-        result = await _check_proxy("1.2.3.4", 1080)
-    assert result == ("1.2.3.4", 1080, True)
+        host, port, is_alive, checked_at = await _check_proxy("1.2.3.4", 1080)
+    assert (host, port, is_alive) == ("1.2.3.4", 1080, True)
+    assert isinstance(checked_at, datetime)
 
 
 async def test_check_proxy_unreachable():
@@ -138,8 +140,9 @@ async def test_check_proxy_unreachable():
          patch("main.asyncio.get_running_loop", return_value=MagicMock()), \
          patch("main.asyncio.wait_for", new_callable=AsyncMock) as mock_wait_for:
         mock_wait_for.side_effect = OSError("Connection refused")
-        result = await _check_proxy("1.2.3.4", 1080)
-    assert result == ("1.2.3.4", 1080, False)
+        host, port, is_alive, checked_at = await _check_proxy("1.2.3.4", 1080)
+    assert (host, port, is_alive) == ("1.2.3.4", 1080, False)
+    assert isinstance(checked_at, datetime)
 
 
 async def test_check_proxy_timeout():
@@ -147,8 +150,9 @@ async def test_check_proxy_timeout():
          patch("main.asyncio.get_running_loop", return_value=MagicMock()), \
          patch("main.asyncio.wait_for", new_callable=AsyncMock) as mock_wait_for:
         mock_wait_for.side_effect = asyncio.TimeoutError()
-        result = await _check_proxy("1.2.3.4", 1080)
-    assert result == ("1.2.3.4", 1080, False)
+        host, port, is_alive, checked_at = await _check_proxy("1.2.3.4", 1080)
+    assert (host, port, is_alive) == ("1.2.3.4", 1080, False)
+    assert isinstance(checked_at, datetime)
 
 
 # --- save_to_redis ---
@@ -164,8 +168,9 @@ def test_save_to_redis_with_url():
     mock_redis = MagicMock()
     mock_redis.pipeline.return_value.__enter__.return_value = mock_pipe
 
+    now = datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
     with patch("main.redis.from_url", return_value=mock_redis):
-        save_to_redis([("1.2.3.4", 1080), ("5.6.7.8", 8080)], redis_url="redis://localhost:6379/0")
+        save_to_redis([("1.2.3.4", 1080, now), ("5.6.7.8", 8080, now)], redis_url="redis://localhost:6379/0")
 
     assert mock_pipe.set.call_count == 2
     mock_pipe.execute.assert_called_once()
